@@ -1,0 +1,308 @@
+from django.shortcuts import render, redirect, get_object_or_404
+from django.views.generic import ListView, DetailView, CreateView, UpdateView, View
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.contrib import messages
+from django.urls import reverse_lazy, reverse
+from django.http import JsonResponse
+from django.utils import timezone
+from .models import Course, Chapter, Quiz, Question, Enrollment, ChapterProgress, QuizAttempt
+from .forms import CourseForm, ChapterForm, QuizForm, QuestionForm
+
+class TeacherRequiredMixin(UserPassesTestMixin):
+    def test_func(self):
+        return self.request.user.is_authenticated and self.request.user.role == 'teacher'
+    
+    def handle_no_permission(self):
+        messages.error(self.request, "Vous devez être enseignant pour accéder à cette page.")
+        return redirect('home')
+
+class CourseListView(ListView):
+    model = Course
+    template_name = 'courses/course_list.html'
+    context_object_name = 'courses'
+    
+    def get_queryset(self):
+        queryset = Course.objects.all()
+        search = self.request.GET.get('search', '')
+        if search:
+            queryset = queryset.filter(title__icontains=search)
+        return queryset
+
+class CourseDetailView(DetailView):
+    model = Course
+    template_name = 'courses/course_detail.html'
+    context_object_name = 'course'
+    
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        course = self.object
+        user = self.request.user
+        
+        # Informations de base
+        context['chapters'] = course.chapters.all()
+        context['chapters_count'] = course.chapters.count()
+        context['students_count'] = course.enrollments.count()
+        
+        # Vérifier si l'utilisateur est le professeur
+        context['is_teacher'] = user.is_authenticated and user == course.teacher
+        
+        # Pour les étudiants
+        if user.is_authenticated and user.role == 'student':
+            try:
+                enrollment = Enrollment.objects.get(
+                    student=user,
+                    course=course
+                )
+                context['enrollment'] = enrollment
+                context['is_enrolled'] = True
+                context['progression'] = enrollment.progress_percentage
+                
+                # Marquer les chapitres complétés et ajouter infos quiz
+                completed_chapters = ChapterProgress.objects.filter(
+                    enrollment=enrollment,
+                    completed=True
+                ).values_list('chapter_id', flat=True)
+                
+                chapters_with_info = []
+                for chapter in context['chapters']:
+                    chapter.completed = chapter.id in completed_chapters
+                    
+                    # Vérifier si un quiz existe pour ce chapitre
+                    if hasattr(chapter, 'quiz') and chapter.quiz is not None:
+                        chapter.has_quiz = True
+                        chapter.quiz_id = chapter.quiz.id
+                        
+                        # Vérifier le dernier score de l'étudiant pour ce quiz
+                        last_attempt = QuizAttempt.objects.filter(
+                            student=user,
+                            quiz=chapter.quiz
+                        ).order_by('-attempted_at').first()
+                        
+                        if last_attempt:
+                            chapter.quiz_score = last_attempt.score
+                            chapter.quiz_completed = True
+                        else:
+                            chapter.quiz_score = None
+                            chapter.quiz_completed = False
+                    else:
+                        chapter.has_quiz = False
+                        chapter.quiz_score = None
+                        chapter.quiz_completed = False
+                    
+                    chapters_with_info.append(chapter)
+                context['chapters'] = chapters_with_info
+                
+            except Enrollment.DoesNotExist:
+                context['is_enrolled'] = False
+                context['progression'] = 0
+        else:
+            context['is_enrolled'] = False
+        
+        return context
+
+class CourseCreateView(LoginRequiredMixin, TeacherRequiredMixin, CreateView):
+    model = Course
+    form_class = CourseForm
+    template_name = 'courses/course_form.html'
+    success_url = reverse_lazy('course_list')
+    
+    def form_valid(self, form):
+        form.instance.teacher = self.request.user
+        messages.success(self.request, 'Cours créé avec succès !')
+        return super().form_valid(form)
+
+class ChapterCreateView(LoginRequiredMixin, CreateView):
+    model = Chapter
+    form_class = ChapterForm
+    template_name = 'courses/chapter_form.html'
+    
+    def dispatch(self, request, *args, **kwargs):
+        self.course = get_object_or_404(Course, id=kwargs['course_id'])
+        if request.user != self.course.teacher:
+            messages.error(request, "Vous n'êtes pas autorisé à modifier ce cours.")
+            return redirect('course_detail', pk=self.course.id)
+        return super().dispatch(request, *args, **kwargs)
+    
+    def form_valid(self, form):
+        form.instance.course = self.course
+        chapter = form.save()
+        
+        # Créer automatiquement un quiz pour ce chapitre
+        Quiz.objects.get_or_create(
+            chapter=chapter,
+            defaults={'title': f'Quiz - {chapter.title}'}
+        )
+        
+        messages.success(self.request, 'Chapitre ajouté avec succès ! Un quiz a été créé automatiquement.')
+        return redirect(self.get_success_url())
+    
+    def get_success_url(self):
+        return reverse('course_detail', kwargs={'pk': self.course.id})
+    
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['course'] = self.course
+        return context
+
+class QuizCreateView(LoginRequiredMixin, View):
+    def dispatch(self, request, *args, **kwargs):
+        chapter = get_object_or_404(Chapter, id=kwargs['chapter_id'])
+        if request.user != chapter.course.teacher:
+            messages.error(request, "Vous n'êtes pas autorisé.")
+            return redirect('course_detail', pk=chapter.course.id)
+        return super().dispatch(request, *args, **kwargs)
+    
+    def get(self, request, chapter_id):
+        chapter = get_object_or_404(Chapter, id=chapter_id)
+        form = QuizForm()
+        return render(request, 'courses/quiz_form.html', {
+            'form': form,
+            'chapter': chapter
+        })
+    
+    def post(self, request, chapter_id):
+        chapter = get_object_or_404(Chapter, id=chapter_id)
+        form = QuizForm(request.POST)
+        if form.is_valid():
+            quiz = form.save(commit=False)
+            quiz.chapter = chapter
+            quiz.save()
+            messages.success(request, 'Quiz créé ! Ajoutez les questions maintenant.')
+            return redirect('question_create', quiz_id=quiz.id)
+        return render(request, 'courses/quiz_form.html', {
+            'form': form,
+            'chapter': chapter
+        })
+
+class QuestionCreateView(LoginRequiredMixin, View):
+    def dispatch(self, request, *args, **kwargs):
+        quiz = get_object_or_404(Quiz, id=kwargs['quiz_id'])
+        if request.user != quiz.chapter.course.teacher:
+            messages.error(request, "Vous n'êtes pas autorisé.")
+            return redirect('course_detail', pk=quiz.chapter.course.id)
+        return super().dispatch(request, *args, **kwargs)
+    
+    def get(self, request, quiz_id):
+        quiz = get_object_or_404(Quiz, id=quiz_id)
+        form = QuestionForm()
+        questions = quiz.questions.all()
+        return render(request, 'courses/question_form.html', {
+            'form': form,
+            'quiz': quiz,
+            'questions': questions
+        })
+    
+    def post(self, request, quiz_id):
+        quiz = get_object_or_404(Quiz, id=quiz_id)
+        form = QuestionForm(request.POST)
+        if form.is_valid():
+            question = form.save(commit=False)
+            question.quiz = quiz
+            question.save()
+            messages.success(request, 'Question ajoutée !')
+            return redirect('question_create', quiz_id=quiz.id)
+        questions = quiz.questions.all()
+        return render(request, 'courses/question_form.html', {
+            'form': form,
+            'quiz': quiz,
+            'questions': questions
+        })
+
+class EnrollCourseView(LoginRequiredMixin, View):
+    def post(self, request, course_id):
+        course = get_object_or_404(Course, id=course_id)
+        if request.user.role != 'student':
+            messages.error(request, "Seuls les étudiants peuvent s'inscrire aux cours.")
+            return redirect('course_detail', pk=course_id)
+        
+        enrollment, created = Enrollment.objects.get_or_create(
+            student=request.user,
+            course=course
+        )
+        
+        if created:
+            for chapter in course.chapters.all():
+                ChapterProgress.objects.create(
+                    enrollment=enrollment,
+                    chapter=chapter
+                )
+            messages.success(request, f'Vous êtes maintenant inscrit au cours "{course.title}" !')
+        else:
+            messages.info(request, f'Vous êtes déjà inscrit au cours "{course.title}".')
+        
+        return redirect('course_detail', pk=course_id)
+
+class MarkChapterCompleteView(LoginRequiredMixin, View):
+    def post(self, request, chapter_id):
+        chapter = get_object_or_404(Chapter, id=chapter_id)
+        try:
+            enrollment = Enrollment.objects.get(
+                student=request.user,
+                course=chapter.course
+            )
+            progress, created = ChapterProgress.objects.get_or_create(
+                enrollment=enrollment,
+                chapter=chapter
+            )
+            progress.completed = True
+            progress.completed_at = timezone.now()
+            progress.save()
+            
+            enrollment.check_completion()
+            
+            messages.success(request, f'Chapitre "{chapter.title}" marqué comme complété !')
+        except Enrollment.DoesNotExist:
+            messages.error(request, "Vous n'êtes pas inscrit à ce cours.")
+        
+        return redirect('course_detail', pk=chapter.course.id)
+
+class QuizView(LoginRequiredMixin, View):
+    def get(self, request, quiz_id):
+        quiz = get_object_or_404(Quiz, id=quiz_id)
+        questions = quiz.questions.all()
+        
+        # Vérifier les tentatives précédentes
+        previous_attempts = QuizAttempt.objects.filter(
+            student=request.user,
+            quiz=quiz
+        ).order_by('-attempted_at')
+        
+        previous_attempt = previous_attempts.first()
+        
+        return render(request, 'courses/quiz.html', {
+            'quiz': quiz,
+            'questions': questions,
+            'previous_attempt': previous_attempt,
+            'previous_attempts': previous_attempts
+        })
+    
+    def post(self, request, quiz_id):
+        quiz = get_object_or_404(Quiz, id=quiz_id)
+        questions = quiz.questions.all()
+        
+        total_questions = questions.count()
+        correct_answers = 0
+        
+        for question in questions:
+            answer_key = f'question_{question.id}'
+            user_answer = request.POST.get(answer_key)
+            if user_answer and int(user_answer) == question.correct_answer:
+                correct_answers += 1
+        
+        score = round((correct_answers / total_questions) * 100) if total_questions > 0 else 0
+        
+        # Sauvegarder la tentative
+        QuizAttempt.objects.create(
+            student=request.user,
+            quiz=quiz,
+            score=score
+        )
+        
+        messages.success(request, f'Quiz terminé ! Votre score : {score}%')
+        
+        return render(request, 'courses/quiz_result.html', {
+            'quiz': quiz,
+            'score': score,
+            'correct_answers': correct_answers,
+            'total_questions': total_questions
+        })

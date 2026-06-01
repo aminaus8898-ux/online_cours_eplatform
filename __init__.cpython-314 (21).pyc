@@ -1,0 +1,53 @@
+{% extends 'base/base.html' %}
+{% load crispy_forms_tags %}
+
+{% block title %}Gérer les questions{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="row">
+        <div class="col-md-5">
+            <div class="card">
+                <div class="card-header bg-primary text-white">
+                    <h4 class="mb-0">Ajouter une question</h4>
+                </div>
+                <div class="card-body">
+                    <form method="post">
+                        {% csrf_token %}
+                        {{ form|crispy }}
+                        <button type="submit" class="btn btn-success">Ajouter la question</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-7">
+            <div class="card">
+                <div class="card-header bg-info text-white">
+                    <h4 class="mb-0">Questions existantes ({{ questions.count }})</h4>
+                </div>
+                <div class="card-body">
+                    {% if questions %}
+                        {% for question in questions %}
+                            <div class="card mb-2">
+                                <div class="card-body">
+                                    <p><strong>Q{{ forloop.counter }}:</strong> {{ question.text }}</p>
+                                    <small>
+                                        Options: {{ question.option1 }} | {{ question.option2 }} | {{ question.option3 }} | {{ question.option4 }}
+                                    </small>
+                                    <br>
+                                    <small class="text-success">Réponse correcte: Option {{ question.correct_answer }}</small>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    {% else %}
+                        <p class="text-muted">Aucune question pour le moment.</p>
+                    {% endif %}
+                    <a href="{% url 'course_detail' quiz.chapter.course.id %}" class="btn btn-primary mt-2">
+                        Terminer et retourner au cours
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

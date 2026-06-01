@@ -1,0 +1,48 @@
+from django import forms
+from .models import Course, Chapter, Quiz, Question
+
+class CourseForm(forms.ModelForm):
+    class Meta:
+        model = Course
+        fields = ['title', 'description', 'image']
+        labels = {
+            'title': 'Titre du cours',
+            'description': 'Description',
+            'image': 'Image du cours',
+        }
+        widgets = {
+            'description': forms.Textarea(attrs={'rows': 5}),
+        }
+
+class ChapterForm(forms.ModelForm):
+    class Meta:
+        model = Chapter
+        fields = ['title', 'description', 'order', 'pdf_file', 'image']
+        labels = {
+            'title': 'Titre du chapitre',
+            'description': 'Description',
+            'order': 'Ordre',
+            'pdf_file': 'Fichier PDF',
+            'image': 'Image',
+        }
+
+class QuizForm(forms.ModelForm):
+    class Meta:
+        model = Quiz
+        fields = ['title']
+        labels = {
+            'title': 'Titre du quiz',
+        }
+
+class QuestionForm(forms.ModelForm):
+    class Meta:
+        model = Question
+        fields = ['text', 'option1', 'option2', 'option3', 'option4', 'correct_answer']
+        labels = {
+            'text': 'Question',
+            'option1': 'Option 1',
+            'option2': 'Option 2',
+            'option3': 'Option 3',
+            'option4': 'Option 4',
+            'correct_answer': 'Réponse correcte',
+        }

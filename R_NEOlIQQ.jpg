@@ -1,0 +1,14 @@
+from django.urls import path
+from . import views
+
+urlpatterns = [
+    path('', views.CourseListView.as_view(), name='course_list'),
+    path('<int:pk>/', views.CourseDetailView.as_view(), name='course_detail'),
+    path('create/', views.CourseCreateView.as_view(), name='course_create'),
+    path('<int:course_id>/chapter/add/', views.ChapterCreateView.as_view(), name='chapter_create'),
+    path('chapter/<int:chapter_id>/quiz/create/', views.QuizCreateView.as_view(), name='quiz_create'),
+    path('quiz/<int:quiz_id>/questions/', views.QuestionCreateView.as_view(), name='question_create'),
+    path('<int:course_id>/enroll/', views.EnrollCourseView.as_view(), name='enroll_course'),
+    path('chapter/<int:chapter_id>/complete/', views.MarkChapterCompleteView.as_view(), name='chapter_complete'),
+    path('quiz/<int:quiz_id>/', views.QuizView.as_view(), name='quiz_take'),
+]

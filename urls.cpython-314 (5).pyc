@@ -1,0 +1,53 @@
+{% extends 'base/base.html' %}
+
+{% block title %}Accueil{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="row align-items-center">
+        <div class="col-md-6">
+            <h1 class="display-4">Bienvenue sur la Plateforme de Cours en Ligne</h1>
+            <p class="lead">Apprenez à votre rythme avec nos cours interactifs. Suivez votre progression et testez vos connaissances avec des quiz.</p>
+            <div class="mt-4">
+                <a href="{% url 'course_list' %}" class="btn btn-primary btn-lg me-2">Voir les cours</a>
+                {% if not user.is_authenticated %}
+                    <a href="{% url 'signup' %}" class="btn btn-outline-primary btn-lg">S'inscrire</a>
+                {% endif %}
+            </div>
+        </div>
+        <div class="col-md-6 text-center">
+            <i class="fas fa-graduation-cap fa-10x text-primary"></i>
+        </div>
+    </div>
+
+    <div class="row mt-5">
+        <div class="col-md-4 mb-4">
+            <div class="card h-100">
+                <div class="card-body text-center">
+                    <i class="fas fa-chalkboard-teacher fa-3x text-primary mb-3"></i>
+                    <h3>Pour les Enseignants</h3>
+                    <p>Créez des cours structurés avec des chapitres, des fichiers PDF, des images et des quiz pour évaluer vos étudiants.</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 mb-4">
+            <div class="card h-100">
+                <div class="card-body text-center">
+                    <i class="fas fa-user-graduate fa-3x text-success mb-3"></i>
+                    <h3>Pour les Étudiants</h3>
+                    <p>Inscrivez-vous aux cours, suivez votre progression en pourcentage et testez vos connaissances avec des quiz interactifs.</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 mb-4">
+            <div class="card h-100">
+                <div class="card-body text-center">
+                    <i class="fas fa-chart-line fa-3x text-info mb-3"></i>
+                    <h3>Suivi de Progression</h3>
+                    <p>Visualisez votre progression pour chaque cours, marquez les chapitres comme terminés et obtenez des scores détaillés pour vos quiz.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

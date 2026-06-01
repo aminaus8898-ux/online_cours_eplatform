@@ -1,0 +1,42 @@
+{% extends 'base/base.html' %}
+
+{% block title %}Résultat du quiz{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header bg-primary text-white">
+                    <h2 class="mb-0">Résultat du quiz</h2>
+                </div>
+                <div class="card-body text-center">
+                    <h3>{{ quiz.title }}</h3>
+                    <div class="display-1 mb-3">
+                        {% if score >= 70 %}
+                            <span class="text-success">{{ score }}%</span>
+                        {% elif score >= 50 %}
+                            <span class="text-warning">{{ score }}%</span>
+                        {% else %}
+                            <span class="text-danger">{{ score }}%</span>
+                        {% endif %}
+                    </div>
+                    <p>Réponses correctes : {{ correct_answers }} / {{ total_questions }}</p>
+                    
+                    {% if score >= 70 %}
+                        <div class="alert alert-success">
+                            <i class="fas fa-check-circle"></i> Félicitations ! Vous avez réussi le quiz !
+                        </div>
+                    {% else %}
+                        <div class="alert alert-warning">
+                            <i class="fas fa-exclamation-triangle"></i> Continuez à étudier et réessayez !
+                        </div>
+                    {% endif %}
+                    
+                    <a href="{% url 'course_detail' quiz.chapter.course.id %}" class="btn btn-primary">Retour au cours</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
